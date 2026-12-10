@@ -1,0 +1,14 @@
+{
+  "name": "real-chess-3d",
+  "version": "1.0.0",
+  "description": "Real Chess 3D with offline Nearby Connections multiplayer",
+  "scripts": {
+    "sync": "cap sync android",
+    "open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  }
+}

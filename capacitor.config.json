@@ -1,0 +1,7 @@
+{
+  "appId": "com.realchess3d.app",
+  "appName": "Real Chess 3D",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}
