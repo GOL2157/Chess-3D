@@ -2820,7 +2820,7 @@ function syncAll(g){g=g||G;
 /* physics: captured pieces topple, tumble and settle for real (cannon.js) */
 var PHY=null,debris=[],phyLast=0,phyT={p:.82,r:.94,b:1.21,q:1.2,k:1.45,n:1.06};
 var cyQ=new CANNON.Quaternion();cyQ.setFromAxisAngle(new CANNON.Vec3(1,0,0),-Math.PI/2);
-var phA=new CANNON.Vec3(),phB=new CANNON.Vec3();
+var phU=new CANNON.Vec3(),phB=new CANNON.Vec3(); /* phU (not phA): phA is the speaker glow level further down */
 function phyInit(){
   PHY=new CANNON.World();PHY.gravity.set(0,-60,0);
   PHY.defaultContactMaterial.friction=.5;PHY.defaultContactMaterial.restitution=.1;PHY.solver.iterations=8;
@@ -2850,7 +2850,7 @@ function phyFrame(now){
   phySync();PHY.step(1/60,dt,3);
   for(var i=debris.length-1;i>=0;i--){
     var g=debris[i],b=g.userData.phy;
-    phA.set(0,g.userData.h/2,0);b.quaternion.vmult(phA,phB);
+    phU.set(0,g.userData.h/2,0);b.quaternion.vmult(phU,phB);
     g.position.set(b.position.x-phB.x,b.position.y-phB.y,b.position.z-phB.z);
     g.quaternion.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
     if(b.velocity.length()<.3&&b.angularVelocity.length()<.6)g.userData.rest+=dt;else g.userData.rest=0;
@@ -3266,6 +3266,26 @@ var myId=Math.random().toString(36).slice(2),netRole=null,cfgSent=false,joinTime
 var NB=null;try{if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())NB=Capacitor.registerPlugin('Nearby')}catch(_){}
 var NET={open:false,opened:false,alive:false,rx:0,hb:0,rooms:{},disc:false};
 function netMsg(t){$('net').textContent=t||''}
+/* ---------- room sync: the host's room (lights, aircon, window blinds) is mirrored on the guest, who only watches ---------- */
+var RMS={last:'',at:0};
+function roomLocked(){return mode==='online'&&netRole==='guest'} /* the guest cannot change the host's room */
+function roomReset(){RMS.last='';RMS.at=0}
+function roomSnap(){
+  return{l:OFFL.on===null?null:!!OFFL.on,a:ACU?!!ACU.on:null,b:BLS.map(function(b){return b.to>.5?1:0})};
+}
+function roomApply(p){
+  if(!p||netRole!=='guest'||mode!=='online')return;
+  try{
+    if(p.l===null){OFFL.on=null;swShow()}else if(typeof p.l==='boolean'&&OFFL.on!==p.l){OFFL.on=p.l;swShow()}
+    if(ACU&&typeof p.a==='boolean'&&ACU.on!==p.a)acToggle();
+    if(Array.isArray(p.b))p.b.forEach(function(v,i){if(BLS[i]&&(BLS[i].to>.5?1:0)!==v)blindToggle(i)});
+  }catch(e){console.error('room sync failed',e)}
+}
+setInterval(function(){ /* the host sends the room when it changes, and every few seconds anyway so a missed message heals */
+  if(!(mode==='online'&&netRole==='host'&&ch&&!oppLeft&&NET.open))return;
+  var t=JSON.stringify(roomSnap()),n=Date.now();
+  if(t!==RMS.last||n-RMS.at>4000){RMS.last=t;RMS.at=n;netSend('room',JSON.parse(t))}
+},500);
 function netSend(ev,p){if(NB&&NET.open)try{NB.send({data:JSON.stringify({e:ev,p:p||{}})}).catch(function(){})}catch(_){}}
 async function nbPerm(){
   if(!NB){netMsg('Nearby play works in the Real Chess 3D Android app.');return false}
