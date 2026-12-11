@@ -213,9 +213,11 @@ html,body{overflow:hidden}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>try{if((window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())||/; wv\)/.test(navigator.userAgent))document.documentElement.classList.add('native')}catch(_){}</script>
 <script>
 /* Auto full screen. Browsers only allow it after a user action, so it is tried on load and then on the first click, tap or key press. If the player leaves full screen (Esc), it is not forced again. */
 (function(){
+if(document.documentElement.classList.contains('native'))return; /* the app is landscape and full screen by itself */
   var de=document.documentElement,done=false;
   function fs(){return document.fullscreenElement||document.webkitFullscreenElement}
   function go(){
@@ -407,6 +409,7 @@ select:disabled{opacity:.5;cursor:not-allowed}
 #rotatePrompt b{font-size:1.25rem}#rotatePrompt span{color:#93a097;font-size:.95rem}
 @keyframes rotHint{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media(orientation:portrait){#rotatePrompt{display:flex}}
+html.native #rotatePrompt,html.native #fsPrompt{display:none!important}
 </style>
 <style id="gtopfix">#gtop{top:calc(env(safe-area-inset-top,0px) + 54px)!important}.olb{display:inline-block;font:600 .72rem system-ui,sans-serif;margin-left:8px;padding:2px 9px 2px 8px;border-radius:99px;background:rgba(0,0,0,.2);color:inherit;vertical-align:middle}.olb:empty{display:none}.olb::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#3ddc84;margin-right:5px}
 </style>
@@ -2664,8 +2667,9 @@ function setCam(){
 function resBase(){return Math.min(2,window.devicePixelRatio||1)} /* 100% = one render pixel per real screen pixel (never more than 2), instead of a fixed 2x the page size */
 var resPct=RES_DEF;
 try{resPct=+localStorage.getItem('chess3d-res3')||resPct}catch(_){}if(!(resPct>=50&&resPct<=400))resPct=RES_DEF;
-var resSc=resBase()*resPct/100,resEff=resSc;
-function resize(){var w=B.clientWidth,h=B.clientHeight;if(!w||!h)return;resSc=resBase()*resPct/100;resEff=Math.min(resSc,8192/Math.max(w,h),MOBILE?Math.sqrt(3e6/(w*h)):99); /* phones: at most about 3 million pixels */ren.setPixelRatio(resEff);ren.setSize(w,h,false);cam.aspect=w/h;bfov=cam.aspect<1?Math.min(92,2*Math.atan(Math.tan(29*Math.PI/180)/cam.aspect)*180/Math.PI):40;setCam()}
+var resAdj=1; /* automatic extra scale for phones (0.6 to 1): lowered when the frame rate is poor, raised again when it recovers */
+var resSc=resBase()*resPct/100*resAdj,resEff=resSc;
+function resize(){var w=B.clientWidth,h=B.clientHeight;if(!w||!h)return;resSc=resBase()*resPct/100*resAdj;resEff=Math.min(resSc,8192/Math.max(w,h),MOBILE?Math.sqrt(3e6/(w*h)):99); /* phones: at most about 3 million pixels */ren.setPixelRatio(resEff);ren.setSize(w,h,false);cam.aspect=w/h;bfov=cam.aspect<1?Math.min(92,2*Math.atan(Math.tan(29*Math.PI/180)/cam.aspect)*180/Math.PI):40;setCam()}
 new ResizeObserver(resize).observe(B);
 
 /* pieces */
@@ -2871,8 +2875,20 @@ var anims=[],capN={w:0,b:0},promN={w:0,b:0};
 function anim(d,fn,done){anims.push({t0:performance.now(),d:d,fn:fn,f:done})}
 function ease(k){return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2}
 var vgDir=new THREE.Vector3(),vgLast=1;
+var GOV={t0:0,n:0,last:0,ok:0};
+function govern(now){ /* phones only: every 1.5 s look at the frame rate; below 48 fps draw 10% fewer pixels, at 57+ fps for 8 s draw 10% more */
+  if(!MOBILE||document.hidden){GOV.t0=0;GOV.n=0;return}
+  if(!GOV.t0){GOV.t0=now;GOV.n=0;return}
+  GOV.n++;var dt=now-GOV.t0;if(dt<1500)return;
+  var fps=GOV.n*1000/dt;GOV.n=0;GOV.t0=now;
+  if(now-GOV.last<3000)return;
+  if(fps<48&&resAdj>.6){resAdj=Math.max(.6,Math.round((resAdj-.1)*10)/10);GOV.last=now;GOV.ok=0;resize()}
+  else if(fps>=57){if(!GOV.ok)GOV.ok=now;if(now-GOV.ok>8000&&resAdj<1){resAdj=Math.min(1,Math.round((resAdj+.1)*10)/10);GOV.last=now;GOV.ok=0;resize()}}
+  else GOV.ok=0;
+}
 function frame(){
   var now=performance.now();
+  govern(now);
   if(STATS)statsTick(now);
   shadowTick(anims.length>0);
   if(wrap.className.indexOf('home')>=0)setCam(); /* slow drift of the menu view */
@@ -5256,6 +5272,7 @@ setCam();resize();syncAll();render();initSF();ren.setAnimationLoop(frame);showHo
 <div id="rotatePrompt" role="alert"><svg viewBox="0 0 24 24" fill="none" stroke="#6fbf8f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><b>Please rotate your device</b><span>Real Chess 3D is played in landscape. Turn your phone or tablet sideways, or widen this window.</span></div>
 <script>
 (function(){
+if(document.documentElement.classList.contains('native'))return; /* the app is landscape and full screen by itself */
 function lock(){try{var o=screen.orientation;if(o&&o.lock){o.lock('landscape').catch(function(){
 var e=document.documentElement;if(e.requestFullscreen&&!document.fullscreenElement&&matchMedia('(pointer:coarse)').matches){e.requestFullscreen().then(function(){return o.lock('landscape')}).catch(function(){})}})}}catch(x){}}
 lock();
@@ -5264,6 +5281,7 @@ lock();
 </script>
 <script id="fsreturn">
 (function(){
+if(document.documentElement.classList.contains('native'))return; /* the app is landscape and full screen by itself */
 var d=document,el=d.documentElement,want=false,armed=false;
 function isFS(){return !!(d.fullscreenElement||d.webkitFullscreenElement)}
 function req(){var r=el.requestFullscreen||el.webkitRequestFullscreen;if(!r||isFS())return Promise.resolve();
@@ -5285,6 +5303,7 @@ if(matchMedia('(pointer:coarse)').matches){want=true;arm()} /* phones: first tap
 <div id="fsPrompt" role="alertdialog" aria-label="Full screen required"><svg viewBox="0 0 24 24" fill="none" stroke="#6fbf8f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><b>Full screen is required</b><span>Real Chess 3D is played in full screen.</span><button type="button">Tap to go full screen</button></div>
 <script id="fsforcejs">
 (function(){
+if(document.documentElement.classList.contains('native'))return; /* the app is landscape and full screen by itself */
 var d=document,el=d.documentElement,box=d.getElementById('fsPrompt');
 function isFS(){return !!(d.fullscreenElement||d.webkitFullscreenElement)}
 function can(){if(/iPhone|iPod/i.test(navigator.userAgent))return false;return !!(el.requestFullscreen||el.webkitRequestFullscreen)} /* iPhones: never required */
